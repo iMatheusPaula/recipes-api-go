@@ -1,0 +1,2 @@
+CREATE DATABASE bench_go;
+CREATE DATABASE bench_php;

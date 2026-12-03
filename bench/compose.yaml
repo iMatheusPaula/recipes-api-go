@@ -1,0 +1,73 @@
+# Benchmark-only stack: the keys and passwords below are throwaway values.
+name: recipes-bench
+
+x-app-limits: &app-limits
+    cpus: 2
+    mem_limit: 1g
+
+services:
+    mysql:
+        image: mysql:9.3
+        cpus: 2
+        environment:
+            MYSQL_ROOT_PASSWORD: root
+        volumes:
+            - ./mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+        healthcheck:
+            test: ['CMD', 'mysqladmin', 'ping', '-h', '127.0.0.1', '-proot']
+            interval: 2s
+            timeout: 3s
+            retries: 30
+
+    go:
+        build:
+            context: ..
+            dockerfile: bench/go/Dockerfile
+        <<: *app-limits
+        environment:
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: base64:gdXZ/8HcUTX77tTqEftnSBYRgmR1yO0m6MkXtHis2XY=
+            APP_URL: http://go:8000
+            LOG_LEVEL: error
+            DATABASE_URL: mysql://root:root@mysql/bench_go
+            DB_MAX_CONNECTIONS: 16
+            SERVER_HOST: 0.0.0.0
+            SERVER_PORT: 8000
+        ports:
+            - '127.0.0.1:8001:8000'
+        depends_on:
+            mysql:
+                condition: service_healthy
+
+    php:
+        build:
+            context: php
+            additional_contexts:
+                app: https://github.com/iMatheusPaula/recipes-api.git#44761b2e5b0d9d72ffac42484b957b0dd3c32d07
+        <<: *app-limits
+        environment:
+            APP_ENV: production
+            APP_DEBUG: 'false'
+            APP_KEY: base64:pu5nq8/rzl13k9peEhC3G8U12wmJpwY2JvdGF3e0Poo=
+            APP_URL: http://php
+            LOG_CHANNEL: stderr
+            LOG_LEVEL: error
+            DB_CONNECTION: mysql
+            DB_HOST: mysql
+            DB_DATABASE: bench_php
+            DB_USERNAME: root
+            DB_PASSWORD: root
+            DB_COLLATION: utf8mb4_0900_ai_ci
+        ports:
+            - '127.0.0.1:8002:80'
+        depends_on:
+            mysql:
+                condition: service_healthy
+
+    k6:
+        image: grafana/k6:2.4.0
+        profiles: [tools]
+        volumes:
+            - ./k6:/scripts:ro
+            - ./results:/results
