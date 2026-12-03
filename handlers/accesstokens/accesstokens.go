@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/date"
@@ -99,8 +100,12 @@ func User(r *web.Request) (*models.User, error) {
 		return nil, err
 	}
 
-	if err := model.Update(r, token, db.Values{"last_used_at": date.Now(r)}); err != nil {
-		return nil, err
+	// Like Sanctum, write only when the second changes: Eloquent compares datetimes to the second.
+	now := date.Now(r)
+	if token.LastUsedAt == nil || !token.LastUsedAt.Truncate(time.Second).Equal(now.Truncate(time.Second)) {
+		if err := model.Update(r, token, db.Values{"last_used_at": now}); err != nil {
+			return nil, err
+		}
 	}
 
 	user, err := model.Find[models.User](r, token.UserID)

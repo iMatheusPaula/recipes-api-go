@@ -197,6 +197,24 @@ func TestAuthenticatedRequestsRecordWhenTheTokenWasLastUsed(t *testing.T) {
 	client.AssertDatabaseMissing("personal_access_tokens", db.Values{"user_id": user.ID, "last_used_at": nil})
 }
 
+func TestTokensRecordTheirLastUseOncePerSecond(t *testing.T) {
+	client := tests.New(t).FreezeSecond()
+	user := client.Create(factories.User)
+	api := authenticated(t, client, &user)
+	firstUse := client.Now()
+
+	api.PostJSON("/api/recipes", recipePayload).AssertCreated()
+	client.Travel(500 * time.Millisecond)
+	api.PostJSON("/api/recipes", recipePayload).AssertCreated()
+
+	client.AssertDatabaseHas("personal_access_tokens", db.Values{"user_id": user.ID, "last_used_at": firstUse})
+
+	client.Travel(time.Second)
+	api.PostJSON("/api/recipes", recipePayload).AssertCreated()
+
+	client.AssertDatabaseHas("personal_access_tokens", db.Values{"user_id": user.ID, "last_used_at": client.Now()})
+}
+
 func TestExpiredTokensAreRejected(t *testing.T) {
 	client := tests.New(t)
 	user := client.Create(factories.User)
