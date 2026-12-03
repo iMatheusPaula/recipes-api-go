@@ -20,7 +20,8 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends nginx supervisor \
     && docker-php-ext-install pdo_mysql opcache \
     && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled /etc/nginx/sites-available
+    && rm -rf /var/lib/apt/lists/* /etc/nginx/sites-enabled /etc/nginx/sites-available \
+    && cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
 COPY --from=app docker/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=app docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf

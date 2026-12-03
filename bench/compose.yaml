@@ -1,14 +1,21 @@
 # Benchmark-only stack: the keys and passwords below are throwaway values.
+# Docker's VM has 8 CPUs: 0-1 stay free for Docker itself, and each service gets cores of its own.
+# Pinned cores, not a CPU quota, so processes are never paused mid-request when a quota runs out.
 name: recipes-bench
 
+# Only one app is under load at a time, so both share the same cores.
 x-app-limits: &app-limits
-    cpus: 2
+    cpuset: '2,3'
     mem_limit: 1g
 
 services:
     mysql:
         image: mysql:9.3
-        cpus: 2
+        cpuset: '4,5'
+        # In memory and without a binary log: no disk cost for either app, and nothing left behind.
+        command: --disable-log-bin
+        tmpfs:
+            - /var/lib/mysql
         environment:
             MYSQL_ROOT_PASSWORD: root
         volumes:
@@ -68,6 +75,7 @@ services:
     k6:
         image: grafana/k6:2.4.0
         profiles: [tools]
+        cpuset: '6,7'
         volumes:
             - ./k6:/scripts:ro
             - ./results:/results

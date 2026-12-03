@@ -11,18 +11,18 @@ const TOKENS = (__ENV.TOKENS || '').split(',').filter(Boolean);
 
 const USERS = 100;
 const RECIPES = 100;
-const REVIEW_TARGETS = 20000;
+// Recipes with no reviews, seeded by seed/review-targets.sql: one per review request.
 const FIRST_REVIEW_TARGET = 1001;
 
 const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
 
 export const options = {
     scenarios: {
-        [SCENARIO]:
-            SCENARIO === 'review'
-                ? { executor: 'shared-iterations', vus: VUS, iterations: REVIEW_TARGETS, maxDuration: '5m' }
-                : { executor: 'constant-vus', vus: VUS, duration: DURATION },
+        [SCENARIO]: { executor: 'constant-vus', vus: VUS, duration: DURATION },
     },
+    // Only status codes are checked, so bodies are dropped to keep k6's own CPU use low.
+    discardResponseBodies: true,
+    maxRedirects: 0,
     summaryTrendStats: ['avg', 'p(50)', 'p(95)', 'p(99)', 'max'],
 };
 
@@ -77,12 +77,14 @@ export function handleSummary(data) {
     }
 
     const duration = data.metrics.http_req_duration.values;
+    const checks = data.metrics.checks;
     const result = {
         app: APP,
         scenario: SCENARIO,
         requests: data.metrics.http_reqs.values.count,
         rps: data.metrics.http_reqs.values.rate,
-        failed: data.metrics.http_req_failed.values.rate,
+        // Any response other than the expected status, not only 4xx/5xx.
+        failed: checks ? 1 - checks.values.rate : 1,
         avg: duration.avg,
         p50: duration['p(50)'],
         p95: duration['p(95)'],
@@ -93,7 +95,7 @@ export function handleSummary(data) {
     const line = `${APP} ${SCENARIO}: ${result.rps.toFixed(0)} req/s, p95 ${result.p95.toFixed(1)} ms, ${(result.failed * 100).toFixed(2)}% failed\n`;
 
     return {
-        [`/results/${APP}-${SCENARIO}.json`]: JSON.stringify(result, null, 4),
+        [__ENV.OUT]: JSON.stringify(result, null, 4),
         stdout: line,
     };
 }
