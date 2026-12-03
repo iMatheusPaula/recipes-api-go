@@ -1,11 +1,15 @@
 package feature_test
 
 import (
+	"strings"
 	"testing"
+	"time"
 
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
 
 	"app/database/factories"
 	"app/handlers/accesstokens"
@@ -23,8 +27,9 @@ func TestUserCanRegisterWithValidData(t *testing.T) {
 		"password_confirmation": "P@ssword123",
 	}).
 		AssertCreated().
-		AssertJSON(map[string]any{"name": "Test User", "email": "test@example.com"}).
-		AssertJSONMissingPath("password")
+		AssertJSONStructure([]any{"id", "name", "email", "created_at", "updated_at"}).
+		AssertJSONMissingPath("password").
+		AssertJSON(map[string]any{"name": "Test User", "email": "test@example.com"})
 
 	client.AssertDatabaseHas("users", db.Values{"email": "test@example.com"})
 }
@@ -50,7 +55,7 @@ func TestRegisterRejectsAMismatchedPasswordConfirmation(t *testing.T) {
 
 	client.PostJSON("/api/register", registration("test@example.com", "P@ssword123", "p@ssword123")).
 		AssertUnprocessable().
-		AssertInvalid("password")
+		AssertInvalidMessage("password", "A confirmação da senha não corresponde.")
 }
 
 func TestRegisterRejectsAShortPassword(t *testing.T) {
@@ -58,7 +63,27 @@ func TestRegisterRejectsAShortPassword(t *testing.T) {
 
 	client.PostJSON("/api/register", registration("test@example.com", "pass1", "pass1")).
 		AssertUnprocessable().
-		AssertInvalid("password")
+		AssertInvalidMessage("password", "A senha deve ter pelo menos 6 caracteres.")
+}
+
+func TestRegisterReportsTheConfirmationBeforeTheMinimumLength(t *testing.T) {
+	client := tests.New(t)
+
+	client.PostJSON("/api/register", registration("test@example.com", "abc", "xyz")).
+		AssertUnprocessable().
+		AssertJSONPath("errors.password", []string{
+			"A confirmação da senha não corresponde.",
+			"A senha deve ter pelo menos 6 caracteres.",
+		})
+}
+
+func TestRegisterRejectsPasswordsLongerThanBcryptAllows(t *testing.T) {
+	client := tests.New(t)
+	password := strings.Repeat("a", 73)
+
+	client.PostJSON("/api/register", registration("test@example.com", password, password)).
+		AssertUnprocessable().
+		AssertInvalidMessage("password", "A senha não pode ter mais de 72 bytes.")
 }
 
 func TestRegisterRejectsAnEmailAlreadyInUse(t *testing.T) {
@@ -67,7 +92,7 @@ func TestRegisterRejectsAnEmailAlreadyInUse(t *testing.T) {
 
 	client.PostJSON("/api/register", registration("existing@example.com", "P@ssword123", "P@ssword123")).
 		AssertUnprocessable().
-		AssertInvalid("email")
+		AssertInvalidMessage("email", "Este email já está em uso.")
 }
 
 func TestUserCanLoginWithValidCredentials(t *testing.T) {
@@ -152,8 +177,44 @@ func TestLogoutRevokesOnlyTheCurrentToken(t *testing.T) {
 func TestUnauthenticatedUserCannotLogout(t *testing.T) {
 	client := tests.New(t)
 
-	client.PostJSON("/api/logout", nil).AssertUnauthorized()
+	client.PostJSON("/api/logout", nil).
+		AssertUnauthorized().
+		AssertExactJSON(map[string]any{"message": "Unauthenticated."})
 	client.WithToken("1|not-a-real-token").PostJSON("/api/logout", nil).AssertUnauthorized()
+}
+
+func TestAuthenticatedRequestsRecordWhenTheTokenWasLastUsed(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	token, err := accesstokens.Issue(client.Context(), &user, "auth_token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	client.AssertDatabaseHas("personal_access_tokens", db.Values{"user_id": user.ID, "last_used_at": nil})
+
+	client.WithToken(token).PostJSON("/api/recipes", recipePayload).AssertCreated()
+
+	client.AssertDatabaseMissing("personal_access_tokens", db.Values{"user_id": user.ID, "last_used_at": nil})
+}
+
+func TestExpiredTokensAreRejected(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	token, err := accesstokens.Issue(client.Context(), &user, "auth_token")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := model.Query[models.PersonalAccessToken]().
+		WhereEq("user_id", user.ID).
+		Update(client.Context(), db.Values{"expires_at": date.Now(client.Context()).Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
+
+	client.WithToken(token).PostJSON("/api/recipes", recipePayload).AssertCreated()
+
+	client.Travel(2 * time.Hour)
+
+	client.WithToken(token).PostJSON("/api/recipes", recipePayload).AssertUnauthorized()
 }
 
 func registration(email, password, confirmation string) map[string]any {

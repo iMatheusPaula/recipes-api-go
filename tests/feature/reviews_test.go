@@ -20,6 +20,7 @@ func TestGuestsCanReviewARecipe(t *testing.T) {
 		"comment": "Comentário sobre a receita",
 	}).
 		AssertCreated().
+		AssertJSONStructure([]any{"id", "recipe_id", "name", "rating", "comment", "created_at", "updated_at"}).
 		AssertJSON(map[string]any{"recipe_id": recipe.ID, "name": "Teste review", "rating": 2}).
 		AssertJSONMissingPath("ip_address")
 
@@ -37,7 +38,17 @@ func TestReviewingARecipeRequiresARating(t *testing.T) {
 
 	client.PostJSON(reviewsURL(recipe.ID), map[string]any{"name": "Teste review", "comment": "Comentário"}).
 		AssertUnprocessable().
-		AssertInvalid("rating")
+		AssertInvalidMessage("rating", "A avaliação é obrigatória.")
+}
+
+func TestReviewNamesAndCommentsMustBeText(t *testing.T) {
+	client := tests.New(t)
+	recipe := client.Create(factories.Recipe)
+
+	client.PostJSON(reviewsURL(recipe.ID), map[string]any{"name": 123, "comment": []int{1}, "rating": 3}).
+		AssertUnprocessable().
+		AssertInvalidMessage("name", "O nome deve ser uma string válida.").
+		AssertInvalidMessage("comment", "O comentário deve ser uma string válida.")
 }
 
 func TestReviewRatingsMustBeBetweenOneAndFive(t *testing.T) {

@@ -29,9 +29,9 @@ func (f *Register) Rules() validation.Rules {
 		),
 		rule.Field(&f.Password,
 			rule.Required.Message("A senha é obrigatória."),
-			rule.Min(6).Message("A senha deve ter pelo menos 6 caracteres."),
-			hash.Password,
 			rule.Confirmed.Message("A confirmação da senha não corresponde."),
+			rule.Min(6).Message("A senha deve ter pelo menos 6 caracteres."),
+			hash.Password.Message("A senha não pode ter mais de 72 bytes."),
 		),
 	)
 }

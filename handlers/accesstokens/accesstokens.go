@@ -4,13 +4,12 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/hash"
 	"go.laravel.com/model"
@@ -46,7 +45,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	user, err := model.Query[models.User]().WhereEq("email", form.Email).First(r)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		return web.Invalid("email", invalidCredentials)
 	}
 	if err != nil {
@@ -66,15 +65,15 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	token, err := current(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if token == nil {
+	tokenID, hashed, ok := parse(r.BearerToken())
+	if !ok {
 		return web.Fail(auth.ErrUnauthenticated)
 	}
 
-	if err := model.Delete(r, token); err != nil {
+	if _, err := model.Query[models.PersonalAccessToken]().
+		WhereEq("id", tokenID).
+		WhereEq("token", hashed).
+		Delete(r); err != nil {
 		return web.Fail(err)
 	}
 
@@ -100,7 +99,7 @@ func User(r *web.Request) (*models.User, error) {
 		return nil, err
 	}
 
-	if err := model.Update(r, token, db.Values{"last_used_at": time.Now()}); err != nil {
+	if err := model.Update(r, token, db.Values{"last_used_at": date.Now(r)}); err != nil {
 		return nil, err
 	}
 
@@ -110,41 +109,45 @@ func User(r *web.Request) (*models.User, error) {
 }
 
 func current(r *web.Request) (*models.PersonalAccessToken, error) {
-	id, secret, found := strings.Cut(r.BearerToken(), "|")
-	if !found {
-		return nil, nil
-	}
-	tokenID, err := strconv.ParseInt(id, 10, 64)
-	if err != nil {
+	tokenID, hashed, ok := parse(r.BearerToken())
+	if !ok {
 		return nil, nil
 	}
 
 	token, err := model.Query[models.PersonalAccessToken]().
 		WhereEq("id", tokenID).
-		WhereEq("token", hashOf(secret)).
+		WhereEq("token", hashed).
 		First(r)
-	if isNotFound(err) {
+	if db.IsNotFound(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	if token.ExpiresAt != nil && token.ExpiresAt.Before(time.Now()) {
+	if token.ExpiresAt != nil && !token.ExpiresAt.After(date.Now(r)) {
 		return nil, nil
 	}
 
 	return &token, nil
 }
 
+func parse(bearer string) (tokenID int64, hashed string, ok bool) {
+	id, secret, found := strings.Cut(bearer, "|")
+	if !found {
+		return 0, "", false
+	}
+
+	tokenID, err := strconv.ParseInt(id, 10, 64)
+	if err != nil {
+		return 0, "", false
+	}
+
+	return tokenID, hashOf(secret), true
+}
+
 func hashOf(secret string) string {
 	sum := sha256.Sum256([]byte(secret))
 
 	return hex.EncodeToString(sum[:])
-}
-
-func isNotFound(err error) bool {
-	var notFound *db.NotFoundError
-
-	return errors.As(err, &notFound)
 }

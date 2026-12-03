@@ -23,10 +23,16 @@ func (f *StoreRecipe) Rules() validation.Rules {
 		rule.Field(&f.Name,
 			rule.Required.Message("O nome da receita é obrigatório."),
 			rule.Max(255).Message("O nome da receita não pode exceder 255 caracteres."),
-		),
-		rule.Field(&f.Description, rule.Required.Message("A descrição da receita é obrigatória.")),
-		rule.Field(&f.Ingredients, rule.Required.Message("Os ingredientes da receita são obrigatórios.")),
-		rule.Field(&f.Instructions, rule.Required.Message("As instruções da receita são obrigatórias.")),
+		).Invalid("O nome da receita deve ser uma string."),
+		rule.Field(&f.Description,
+			rule.Required.Message("A descrição da receita é obrigatória."),
+		).Invalid("A descrição da receita deve ser uma string."),
+		rule.Field(&f.Ingredients,
+			rule.Required.Message("Os ingredientes da receita são obrigatórios."),
+		).Invalid("Os ingredientes da receita devem ser uma string."),
+		rule.Field(&f.Instructions,
+			rule.Required.Message("As instruções da receita são obrigatórias."),
+		).Invalid("As instruções da receita devem ser uma string."),
 	)
 }
 
@@ -42,10 +48,16 @@ func (f *UpdateRecipe) Rules() validation.Rules {
 		rule.Field(&f.Name,
 			rule.Required.Message("O nome da receita é obrigatório."),
 			rule.Max(255).Message("O nome da receita não pode exceder 255 caracteres."),
-		),
-		rule.Field(&f.Description, rule.Required.Message("A descrição da receita é obrigatória.")),
-		rule.Field(&f.Ingredients, rule.Required.Message("Os ingredientes da receita são obrigatórios.")),
-		rule.Field(&f.Instructions, rule.Required.Message("As instruções da receita são obrigatórias.")),
+		).Invalid("O nome da receita deve ser uma string."),
+		rule.Field(&f.Description,
+			rule.Required.Message("A descrição da receita é obrigatória."),
+		).Invalid("A descrição da receita deve ser uma string."),
+		rule.Field(&f.Ingredients,
+			rule.Required.Message("Os ingredientes da receita são obrigatórios."),
+		).Invalid("Os ingredientes da receita devem ser uma string."),
+		rule.Field(&f.Instructions,
+			rule.Required.Message("As instruções da receita são obrigatórias."),
+		).Invalid("As instruções da receita devem ser uma string."),
 	)
 }
 

@@ -17,11 +17,14 @@ type StoreReview struct {
 
 func (f *StoreReview) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Name, rule.Max(50).Message("O nome não pode ter mais de 50 caracteres.")),
+		rule.Field(&f.Name,
+			rule.Max(50).Message("O nome não pode ter mais de 50 caracteres."),
+		).Invalid("O nome deve ser uma string válida."),
 		rule.Field(&f.Rating,
 			rule.Required.Message("A avaliação é obrigatória."),
 			rule.Between(1, 5).Message("A avaliação deve estar entre 1 e 5."),
 		).Invalid("A avaliação deve ser um número inteiro."),
+		rule.Field(&f.Comment).Invalid("O comentário deve ser uma string válida."),
 	)
 }
 

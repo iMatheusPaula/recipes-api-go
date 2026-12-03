@@ -13,6 +13,15 @@ import (
 	"app/tests"
 )
 
+var recipeStructure = []any{
+	"id", "name", "description", "ingredients", "instructions", "user_id",
+	"created_at", "updated_at", "average_rating",
+	map[string]any{
+		"user":    []any{"id", "name", "email"},
+		"reviews": map[string]any{"*": []any{"id", "recipe_id", "name", "rating", "comment"}},
+	},
+}
+
 var recipePayload = map[string]any{
 	"name":         "Teste receita",
 	"description":  "Descrição da receita",
@@ -27,7 +36,10 @@ func TestUsersCanListAllRecipesWithTheirUserAndReviews(t *testing.T) {
 		client.CreateMany(2, factories.Review.For("recipe", recipe))
 	}
 
-	response := client.GetJSON("/api/recipes").AssertOK().AssertJSONCount("", 3)
+	response := client.GetJSON("/api/recipes").
+		AssertOK().
+		AssertJSONCount("", 3).
+		AssertJSONStructure(map[string]any{"*": recipeStructure})
 
 	for i := range 3 {
 		response.
@@ -51,6 +63,7 @@ func TestUsersCanViewARecipeWithItsRelationships(t *testing.T) {
 
 	client.GetJSON(recipeURL(recipe.ID)).
 		AssertOK().
+		AssertJSONStructure(recipeStructure).
 		AssertJSON(map[string]any{
 			"id":             recipe.ID,
 			"name":           recipe.Name,
@@ -105,7 +118,27 @@ func TestCreatingARecipeRequiresEveryField(t *testing.T) {
 
 	authenticated(t, client, &user).PostJSON("/api/recipes", map[string]any{}).
 		AssertUnprocessable().
-		AssertInvalid("name", "description", "ingredients", "instructions")
+		AssertInvalidMessage("name", "O nome da receita é obrigatório.").
+		AssertInvalidMessage("description", "A descrição da receita é obrigatória.").
+		AssertInvalidMessage("ingredients", "Os ingredientes da receita são obrigatórios.").
+		AssertInvalidMessage("instructions", "As instruções da receita são obrigatórias.")
+}
+
+func TestCreatingARecipeRejectsValuesThatAreNotText(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+
+	authenticated(t, client, &user).PostJSON("/api/recipes", map[string]any{
+		"name":         123,
+		"description":  []string{"x"},
+		"ingredients":  true,
+		"instructions": 4.5,
+	}).
+		AssertUnprocessable().
+		AssertInvalidMessage("name", "O nome da receita deve ser uma string.").
+		AssertInvalidMessage("description", "A descrição da receita deve ser uma string.").
+		AssertInvalidMessage("ingredients", "Os ingredientes da receita devem ser uma string.").
+		AssertInvalidMessage("instructions", "As instruções da receita devem ser uma string.")
 }
 
 func TestGuestsCannotCreateARecipe(t *testing.T) {
