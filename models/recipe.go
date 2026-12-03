@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/auth"
+)
 
 type Recipe struct {
 	ID           int64     `json:"id"`
@@ -16,4 +20,16 @@ type Recipe struct {
 
 	User    *User    `json:"user,omitzero" model:"belongs_to"`
 	Reviews []Review `json:"reviews,omitzero" model:"has_many"`
+}
+
+func UpdateRecipe(recipe *Recipe) auth.Ability[User] {
+	return func(user *User) error {
+		return auth.Allow(user.ID == recipe.UserID)
+	}
+}
+
+func DeleteRecipe(recipe *Recipe) auth.Ability[User] {
+	return func(user *User) error {
+		return auth.Allow(user.ID == recipe.UserID)
+	}
 }
