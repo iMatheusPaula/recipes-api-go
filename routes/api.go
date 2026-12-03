@@ -9,6 +9,7 @@ import (
 
 	"app/handlers/accesstokens"
 	"app/handlers/recipes"
+	"app/handlers/reviews"
 	"app/handlers/users"
 )
 
@@ -22,6 +23,7 @@ func API(route *routing.Router, cfg *config.Config) {
 	route.Prefix("/recipes").Group(func(route *routing.Router) {
 		route.Get("/", recipes.Index)
 		route.Get("/{recipe}", recipes.Show)
+		route.Post("/{recipe}/reviews", reviews.Store)
 
 		route.Middleware(auth.Via(accesstokens.User)).Group(func(route *routing.Router) {
 			route.Post("/", recipes.Store)
