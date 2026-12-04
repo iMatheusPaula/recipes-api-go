@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"time"
 
 	"go.laravel.com/auth"
@@ -23,13 +24,13 @@ type Recipe struct {
 }
 
 func UpdateRecipe(recipe *Recipe) auth.Ability[User] {
-	return func(user *User) error {
+	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == recipe.UserID)
 	}
 }
 
 func DeleteRecipe(recipe *Recipe) auth.Ability[User] {
-	return func(user *User) error {
+	return func(_ context.Context, user *User) error {
 		return auth.Allow(user.ID == recipe.UserID)
 	}
 }
