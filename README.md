@@ -1,34 +1,63 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# recipes-api-go
 
-## About Laravel
+Port em [Laravel for Go](https://laravel.com/go/docs) da API de receitas [recipes-api](https://github.com/iMatheusPaula/recipes-api), feita originalmente em Laravel PHP.
 
-Laravel for Go is a full-stack web framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. Laravel gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
+O projeto mantém o mesmo contrato de rotas, mensagens de validação, regras de autorização e autenticação por bearer token no formato do Sanctum (`{id}|{token}`), usando Go 1.27 e MySQL 9.3. Também traz uma suíte de benchmark comparando esta versão com o original em PHP.
 
-- [Simple, fast routing engine](https://laravel.com/go/docs/routing).
-- Expressive [request validation](https://laravel.com/go/docs/validation).
-- Multiple back-ends for [session](https://laravel.com/go/docs/session) and [cache](https://laravel.com/go/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/go/docs/models).
-- Database agnostic [schema migrations](https://laravel.com/go/docs/migrations).
-- [Robust background job processing](https://laravel.com/go/docs/queues).
-- [Concurrent task management](https://laravel.com/go/docs/tasks).
-- [Durable, fault-tolerant workflows](https://laravel.com/go/docs/workflows).
-- [Real-time event broadcasting](https://laravel.com/go/docs/broadcasting).
-- Modern full-stack frontend integration with [Inertia](https://laravel.com/go/docs/inertia).
+## Como rodar
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+Você precisa de Go 1.27+ e Docker (para o MySQL).
 
-## Learning Laravel
+```bash
+cp .env.example .env
+docker compose up -d
+go run . key:generate
+go run . migrate
+go run . serve
+```
 
-Laravel for Go has extensive and thorough [documentation](https://laravel.com/go/docs), making it a breeze to get started with the framework. If you're new to Laravel for Go, start with the [installation guide](https://laravel.com/go/docs/installation).
+A API sobe em `http://localhost:8000` (o healthcheck fica em `/up`). Se tiver a CLI `laravel` instalada, pode usá-la no lugar de `go run .`.
 
-## Code of Conduct
+## Endpoints
 
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
+| Método   | Rota                        | Auth | Descrição                                    |
+| -------- | --------------------------- | ---- | -------------------------------------------- |
+| `GET`    | `/api/version`              | Não  | Versão do Laravel for Go                     |
+| `POST`   | `/api/register`             | Não  | Cadastro de usuário                          |
+| `POST`   | `/api/login`                | Não  | Login e emissão de bearer token              |
+| `POST`   | `/api/logout`               | Sim  | Revoga o token atual                         |
+| `GET`    | `/api/recipes`              | Não  | Lista receitas com autor, avaliações e média |
+| `GET`    | `/api/recipes/{id}`         | Não  | Detalhes de uma receita                      |
+| `POST`   | `/api/recipes`              | Sim  | Cria uma receita                             |
+| `PUT`    | `/api/recipes/{id}`         | Sim  | Atualiza uma receita (apenas o autor)        |
+| `DELETE` | `/api/recipes/{id}`         | Sim  | Remove uma receita (apenas o autor)          |
+| `POST`   | `/api/recipes/{id}/reviews` | Não  | Avalia uma receita (nota de 1 a 5, 1 por IP) |
 
-## Security Vulnerabilities
+As rotas autenticadas esperam o cabeçalho `Authorization: Bearer <token>`.
 
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
+## Testes
 
-## License
+Os testes de integração usam o MySQL configurado em `DATABASE_URL` no `.env` (com `docker compose up -d` rodando):
 
-Laravel for Go is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+```bash
+go test -race ./...
+go vet ./...
+```
+
+## Benchmark
+
+A pasta [`bench/`](bench/README.md) compara este port com o [`recipes-api`](https://github.com/iMatheusPaula/recipes-api) em PHP nos mesmos endpoints, dados e limites de container (2 núcleos fixos, 1 GB de RAM, MySQL 9.3 em memória e 50 VUs no k6).
+
+Resumo da mediana de 3 rodadas (Apple Silicon):
+
+| Cenário  | Go (req/s) | PHP (req/s) | Go p95 | PHP p95 |
+| -------- | ---------: | ----------: | -----: | ------: |
+| `list`   |        554 |          37 | 145 ms | 1.460 ms |
+| `show`   |      4.566 |         531 |  19 ms |  118 ms |
+| `login`  |          7 |           8 |  8,0 s |   6,9 s |
+| `create` |      4.126 |         531 |  20 ms |  116 ms |
+| `review` |      4.272 |         590 |  20 ms |  107 ms |
+
+Nos endpoints de leitura e escrita, o Go ficou entre 7× e 15× acima em throughput, usando menos memória (24–54 MiB contra 115–142 MiB do PHP). No `login`, os dois ficam praticamente empatados porque o bcrypt (12 rounds) domina a CPU.
+
+Para metodologia, consumo de CPU/banco, diferenças conhecidas e como reproduzir, veja [bench/README.md](bench/README.md).
